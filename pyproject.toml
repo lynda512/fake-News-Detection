@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fnd"
+version = "0.1.0"
+description = "Fake news detection on the LIAR dataset"
+requires-python = ">=3.10"
+dependencies = ["pandas>=2.0", "numpy", "scipy", "scikit-learn>=1.3", "nltk", "textblob"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

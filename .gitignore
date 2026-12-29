@@ -1,0 +1,25 @@
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Secrets
+.env
+
+# Generated features, model checkpoints and logs
+*.npy
+*_preprocessed.csv
+results/
+fine_tuned_model*/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Outputs of the fnd package
+outputs/
+data/processed/
+*.egg-info/
+.pytest_cache/
