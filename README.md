@@ -9,7 +9,7 @@ This repository contains the code and experiments for the project **"Fake News D
 | | Team project (course) | Individual extension (from December 2026) |
 |---|---|---|
 | **By** | Team of four students, including Lynda Abbas | Lynda Abbas |
-| **Work** | Literature review, data analysis, preprocessing, Logistic Regression, Random Forest, DistilBERT and LLaMA experiments, final report | Reproducible Python package, tests, command-line scripts, Kaggle notebook, label leakage analysis |
+| **Work** | Literature review, data analysis, preprocessing, Logistic Regression, Random Forest, DistilBERT and LLaMA experiments, final report | Reproducible Python package, tests, command-line scripts, Kaggle notebooks, label leakage analysis, LoRA training script for LLaMA |
 | **Where** | `notebooks/01` to `04`, `notebooks/archive/` | `src/fnd/`, `tests/`, `notebooks/extension/`, `pyproject.toml` |
 | **Results** | [Team Results](#team-results) | [Extension: Reproduction and Label Leakage](#extension-reproduction-and-label-leakage) |
 
@@ -33,7 +33,7 @@ The project explores whether LLMs outperform traditional ML algorithms in fake n
 │   ├── 03_llama3.2_1b_causal_lm_sft.ipynb
 │   ├── 04_llama3.2_1b_sequence_classification.ipynb
 │   ├── archive/            Team: earlier work from project phases 2 and 3
-│   └── extension/          Extension: Kaggle notebook
+│   └── extension/          Extension: Kaggle notebooks
 ├── pyproject.toml
 └── requirements.txt
 ```
@@ -45,6 +45,7 @@ The project explores whether LLMs outperform traditional ML algorithms in fake n
 | `03` | LLaMA 3.2 1B, prompt-based fine-tuning with `AutoModelForCausalLM` |
 | `04` | LLaMA 3.2 1B, multi-class `AutoModelForSequenceClassification` |
 | `extension/01` | Runs the tests and baselines from `src/fnd` on Kaggle |
+| `extension/02` | Fine-tunes LLaMA 3.2 1B with LoRA on Kaggle and compares it with the baselines |
 
 Notebook `01` reads the data from `data/liar/`. Notebooks `02` to `04` were run on Google Colab and expect intermediate files. `python -m fnd.prepare` recreates the `*_df_preprocessed.csv` files for `03` and `04`; adjust the paths in those notebooks before a re-run. The `.npy` files for `02` are not included. Archived notebooks keep their original paths.
 
@@ -57,9 +58,14 @@ pip install -e ".[dev]"
 python -m pytest                 # tests
 python -m fnd.prepare            # writes data/processed/
 python -m fnd.train_baselines    # trains and evaluates the baselines
+
+pip install -e ".[llm]"
+python -m fnd.train_llama        # fine-tunes LLaMA; needs a GPU and Hugging Face access
 ```
 
-On Kaggle, run `notebooks/extension/01_kaggle_baselines.ipynb` with Internet turned on.
+Both training commands accept `--task six` (default) or `--task binary`.
+
+On Kaggle, run the notebooks in `notebooks/extension/` with Internet turned on. The LLaMA notebook also needs a GPU and a Hugging Face token stored in Kaggle Secrets.
 
 ## Dataset
 
@@ -158,6 +164,20 @@ Random Forest and Logistic Regression on the test set, by how the speaker's hist
 Always predicting the most common training class gives 20.9% accuracy and 0.058 macro-F1.
 
 The LLaMA models only saw the statement text, so the fair comparison for their 24-25% is the `none` row, not 34%. They were also given text with stop words removed, which drops negations such as "not".
+
+### Binary Task
+
+The same baselines on the true/false version of the task (`pants-fire`, `false` and `barely-true` against `half-true`, `mostly-true` and `true`), test set:
+
+| Model | Speaker history | Accuracy | Macro-F1 |
+|---|---|---|---|
+| Majority class | - | 56.4% | 0.360 |
+| Logistic Regression | `none` | 61.1% | 0.610 |
+| Random Forest | `none` | 59.9% | 0.566 |
+| Logistic Regression | `train_only` | 64.6% | 0.639 |
+| Random Forest | `train_only` | 64.5% | 0.619 |
+
+The classes are not balanced, so the bar for the team's 60% LLaMA result is 56.4% rather than 50%. The team's notebook for that run is missing, so this assumes it grouped the labels the same way.
 
 ## Future Work
 

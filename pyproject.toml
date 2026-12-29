@@ -11,6 +11,7 @@ dependencies = ["pandas>=2.0", "numpy", "scipy", "scikit-learn>=1.3", "nltk", "t
 
 [project.optional-dependencies]
 dev = ["pytest"]
+llm = ["torch", "transformers>=4.46", "peft", "accelerate"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

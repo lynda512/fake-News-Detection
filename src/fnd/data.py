@@ -16,6 +16,9 @@ COLUMNS = [
 ]
 # Alphabetical, matching the LabelEncoder used in the original notebooks.
 LABELS = ["FALSE", "TRUE", "barely-true", "half-true", "mostly-true", "pants-fire"]
+# Binary task: the three verdicts on the false side against the three on the true side.
+FALSE_SIDE = {"pants-fire", "FALSE", "barely-true"}
+TASKS = {"six": LABELS, "binary": ["false", "true"]}
 CATEGORICAL = ["Job Title", "State", "Context", "Party", "Speaker", "Subject"]
 HISTORY = [
     "Pants on Fire Count", "False Count", "Barely True Count",
@@ -29,6 +32,15 @@ LABEL_TO_COUNT = {
 }
 PARTY_THRESHOLD = 200
 SEED = 42
+
+
+def targets(df, task="six"):
+    """Integer class ids for a task; the ids index into TASKS[task]."""
+    if task == "six":
+        return df["Label"].map(LABELS.index).to_numpy()
+    if task == "binary":
+        return (~df["Label"].isin(FALSE_SIDE)).astype(int).to_numpy()
+    raise ValueError(f"unknown task: {task}")
 
 
 def load_raw(data_dir="data/liar"):
@@ -132,7 +144,7 @@ def preprocess(frames):
         df["Statement_raw"] = df["Statement"]
         df["Statement"] = df["Statement"].map(clean_statement)
         df["Adjusted Credit History"] = adjusted_history(df).astype(int).values.tolist()
-        df["Label_encoded"] = df["Label"].map(LABELS.index)
+        df["Label_encoded"] = targets(df)
         df["False Ratio"] = raw_false_ratio(df)
         df["False Ratio Adjusted"] = adjusted_false_ratio(df)
         df["False Ratio Train Only"] = train_only[split]

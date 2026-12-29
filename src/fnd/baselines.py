@@ -6,7 +6,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
-from fnd.data import SEED
+from fnd.data import SEED, TASKS, targets
 from fnd.evaluate import evaluate
 
 # How the speaker's track record is represented. See the docstrings in fnd.data.
@@ -46,11 +46,11 @@ def build_features(frames, history="train_only"):
     }
 
 
-def run(frames, model_name, history="train_only", n_jobs=-1):
+def run(frames, model_name, history="train_only", n_jobs=-1, task="six"):
     features = build_features(frames, history)
     model = make_model(model_name, n_jobs)
-    model.fit(features["train"], frames["train"]["Label_encoded"])
+    model.fit(features["train"], targets(frames["train"], task))
     return {
-        split: evaluate(frames[split]["Label_encoded"], model.predict(features[split]))
+        split: evaluate(targets(frames[split], task), model.predict(features[split]), TASKS[task])
         for split in ("valid", "test")
     }

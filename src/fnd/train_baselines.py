@@ -7,7 +7,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from fnd.baselines import HISTORY_FEATURES, MODELS, run
-from fnd.data import load_raw, preprocess
+from fnd.data import TASKS, load_raw, preprocess
 
 
 def main():
@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--out", default="outputs/baselines.json")
     parser.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
     parser.add_argument("--history", nargs="+", choices=list(HISTORY_FEATURES), default=["train_only"])
+    parser.add_argument("--task", choices=list(TASKS), default="six")
     parser.add_argument("--n-jobs", type=int, default=-1)
     args = parser.parse_args()
 
@@ -25,8 +26,8 @@ def main():
     for model in args.models:
         # The majority baseline ignores the features.
         for history in args.history[:1] if model == "majority" else args.history:
-            scores = run(frames, model, history, args.n_jobs)
-            results.append({"model": model, "history": history, **scores})
+            scores = run(frames, model, history, args.n_jobs, args.task)
+            results.append({"model": model, "task": args.task, "history": history, **scores})
             for split, s in scores.items():
                 print(f"{model:<14} {history:<11} {split:<6} {s['accuracy']:>6.3f} "
                       f"{s['macro_f1']:>8.3f} {s['weighted_f1']:>6.3f}", flush=True)
