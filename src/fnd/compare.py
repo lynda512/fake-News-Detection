@@ -55,6 +55,16 @@ def llama_predictions(path, frame, task):
     return saved["predicted"].astype(str).str.lower().map(index).to_numpy()
 
 
+def baseline_predictions(frames, features, task, n_jobs=-1):
+    """Test predictions; `features` maps each history variant to build_features()."""
+    preds = {}
+    for name in ("random_forest", "logreg"):
+        for history, x in features.items():
+            model = make_model(name, n_jobs).fit(x["train"], targets(frames["train"], task))
+            preds[f"{name} {history}"] = model.predict(x["test"])
+    return preds
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", default="data/liar")
@@ -70,10 +80,7 @@ def main():
         for text in ("raw", "clean"):
             path = Path(args.outputs) / f"llama_{task}_{text}" / "test_predictions.csv"
             preds[f"llama {text}"] = llama_predictions(path, frames["test"], task)
-        for name in ("random_forest", "logreg"):
-            for history, x in features.items():
-                model = make_model(name, args.n_jobs).fit(x["train"], targets(frames["train"], task))
-                preds[f"{name} {history}"] = model.predict(x["test"])
+        preds |= baseline_predictions(frames, features, task, args.n_jobs)
         print(f"\n{task}: {'llama raw minus':<26} {'accuracy':>8}  {'95% interval':<18} {'macro-F1':>8}  95% interval")
         for other in list(preds)[1:]:
             r = paired_bootstrap(y, preds["llama raw"], preds[other], len(labels))

@@ -28,7 +28,7 @@ def make(labels, speakers, count=1):
 
 
 def test_split_sizes_match_original_notebooks(raw):
-    assert {k: len(v) for k, v in raw.items()} == {"train": 10263, "valid": 1284, "test": 1267}
+    assert {k: len(v) for k, v in raw.items()} == {"train": 10263, "valid": 1284, "test": 1283}
 
 
 def test_clean_statement():

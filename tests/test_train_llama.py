@@ -44,6 +44,20 @@ def test_training_end_to_end(tiny_model, tmp_path, task, classes):
     assert (tmp_path / "adapter" / "adapter_config.json").exists()
 
 
+def test_folds_predict_the_held_out_training_rows(tiny_model, tmp_path):
+    from fnd.data import load_raw
+    from fnd.train_llama import parse_args, train
+
+    train(parse_args(["--model", str(tiny_model), "--task", "binary", "--limit", "24", "--fold", "1",
+                      "--epochs", "1", "--batch-size", "8", "--out-dir", str(tmp_path)]))
+
+    saved = pd.read_csv(tmp_path / "held_out_predictions.csv")
+    statements = load_raw()["train"]["Statement"].iloc[saved["row"]]
+    assert len(saved) == 5 and saved["row"].max() < 24
+    assert saved["Statement"].tolist() == statements.tolist()
+    assert not (tmp_path / "test_predictions.csv").exists()
+
+
 def test_only_lora_and_the_classifier_are_trained(tiny_model):
     import torch
 

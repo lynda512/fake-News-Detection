@@ -1,11 +1,16 @@
 """Fine-tune a causal LLM as a classifier with LoRA: python -m fnd.train_llama
 
 Uses the same splits, labels and metrics as fnd.train_baselines.
+
+With --fold K, trains without the K-th part of the training data and predicts
+only that part. Together the folds give predictions for every training
+statement from a model that never saw it, which fnd.hybrid learns from.
 """
 
 import argparse
 import json
 import math
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +19,7 @@ import torch
 import transformers
 from packaging.version import Version
 from peft import LoraConfig, TaskType, get_peft_model
+from sklearn.model_selection import KFold
 from transformers import (
     AutoModelForSequenceClassification, AutoTokenizer, DataCollatorWithPadding,
     EarlyStoppingCallback, Trainer, TrainingArguments, set_seed,
@@ -23,6 +29,7 @@ from fnd.data import SEED, TASKS, clean_statement, load_raw, targets
 from fnd.evaluate import evaluate
 
 DEFAULT_MODEL = "meta-llama/Llama-3.2-1B"
+N_FOLDS = 5
 
 
 class StatementDataset(torch.utils.data.Dataset):
@@ -73,12 +80,16 @@ def load_model(name, labels, pad_token_id, dtype, lora_r):
     return model
 
 
-def save_predictions(path, frame, y_true, probs, labels):
-    """Class probabilities per row, for error analysis and hybrid models."""
+def save_predictions(path, frame, rows, y_true, probs, labels):
+    """Class probabilities per row, for error analysis and hybrid models.
+
+    `rows` are the positions in the split returned by load_raw.
+    """
     out = pd.DataFrame(probs, columns=[f"p_{label}" for label in labels])
     out.insert(0, "Statement", frame["Statement"].to_numpy())
     out.insert(1, "true", [labels[i] for i in y_true])
     out.insert(2, "predicted", [labels[i] for i in probs.argmax(axis=1)])
+    out.insert(0, "row", rows)
     out.to_csv(path, index=False)
 
 
@@ -89,12 +100,21 @@ def train(args):
     print("Device:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU")
     set_seed(SEED)
     labels = TASKS[args.task]
-    out_dir = Path(args.out_dir or f"outputs/llama_{args.task}_{args.text}")
+    suffix = "" if args.fold is None else f"_fold{args.fold}"
+    out_dir = Path(args.out_dir or f"outputs/llama_{args.task}_{args.text}{suffix}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     frames = load_raw(args.data_dir)
     if args.limit:
         frames = {split: df.head(args.limit) for split, df in frames.items()}
+
+    predict_splits = ("valid", "test")
+    if args.fold is not None:
+        folds = KFold(N_FOLDS, shuffle=True, random_state=SEED).split(frames["train"])
+        fit, held = list(folds)[args.fold]
+        full = frames["train"]
+        frames = {"train": full.iloc[fit], "valid": frames["valid"], "held_out": full.iloc[held]}
+        predict_splits = ("held_out",)
 
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     if tokenizer.pad_token is None:
@@ -150,13 +170,14 @@ def train(args):
 
     # The best epoch is chosen on validation; test is only used here, once.
     result = {"model": args.model, "task": args.task, "text": args.text}
-    for split in ("valid", "test"):
+    for split in predict_splits:
         logits = trainer.predict(datasets[split]).predictions
         if not np.isfinite(logits).all():
             raise RuntimeError(f"non-finite predictions on {split}; try a lower --lr")
         probs = torch.softmax(torch.tensor(logits, dtype=torch.float32), dim=-1).numpy()
         result[split] = evaluate(y[split], probs.argmax(axis=1), labels)
-        save_predictions(out_dir / f"{split}_predictions.csv", frames[split], y[split], probs, labels)
+        rows = held if split == "held_out" else np.arange(len(frames[split]))
+        save_predictions(out_dir / f"{split}_predictions.csv", frames[split], rows, y[split], probs, labels)
         print(f"{args.task} {args.text} {split}: accuracy {result[split]['accuracy']:.3f}, "
               f"macro-F1 {result[split]['macro_f1']:.3f}")
 
@@ -165,7 +186,9 @@ def train(args):
     result["versions"] = {"torch": torch.__version__, "transformers": transformers.__version__}
     result["history"] = trainer.state.log_history
     (out_dir / "metrics.json").write_text(json.dumps(result, indent=2))
-    trainer.save_model(str(out_dir / "adapter"))
+    if args.fold is None:
+        trainer.save_model(str(out_dir / "adapter"))
+    shutil.rmtree(out_dir / "checkpoints", ignore_errors=True)
     print(f"Saved {out_dir}")
     return result
 
@@ -185,6 +208,8 @@ def parse_args(argv=None):
     parser.add_argument("--grad-accum", type=int, default=1)
     parser.add_argument("--max-length", type=int, default=128)
     parser.add_argument("--lora-r", type=int, default=16)
+    parser.add_argument("--fold", type=int, choices=range(N_FOLDS),
+                        help="hold out this part of the training data and predict it")
     parser.add_argument("--limit", type=int, help="use only the first N rows of each split, for a quick check")
     return parser.parse_args(argv)
 

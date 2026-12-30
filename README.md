@@ -15,7 +15,7 @@ This repository contains the code and experiments for the project **"Fake News D
 
 The package in `src/fnd` reimplements the preprocessing and baseline models the team designed, and adds the leak-free features and shared metrics.
 
-The team's files were renamed and sorted into folders after the course. Only small details inside them changed: the data path in notebook `01`, a commented-out line in two notebooks, and personal account names in saved outputs. One duplicate notebook was deleted. The team's original repository is on the university's Git server (FIMGIT).
+The team's files were renamed and sorted into folders after the course. Only small details inside them changed: the data path in notebook `01`, a commented-out line in two notebooks, and personal account names in saved outputs. One duplicate notebook was deleted, and two damaged rows in `test.csv` were [repaired](#dataset). The team's original repository is on the university's Git server (FIMGIT).
 
 ## Project Overview
 
@@ -46,6 +46,7 @@ The project explores whether LLMs outperform traditional ML algorithms in fake n
 | `04` | LLaMA 3.2 1B, multi-class `AutoModelForSequenceClassification` |
 | `extension/01` | Runs the tests and baselines from `src/fnd` on Kaggle |
 | `extension/02` | Fine-tunes LLaMA 3.2 1B with LoRA on Kaggle and compares it with the baselines |
+| `extension/03` | Trains the hybrid of LLaMA and speaker history on Kaggle |
 
 Notebook `01` reads the data from `data/liar/`. Notebooks `02` to `04` were run on Google Colab and expect intermediate files. `python -m fnd.prepare` recreates the `*_df_preprocessed.csv` files for `03` and `04`; adjust the paths in those notebooks before a re-run. The `.npy` files for `02` are not included. Archived notebooks keep their original paths.
 
@@ -64,7 +65,7 @@ python -m fnd.train_llama        # fine-tunes LLaMA; needs a GPU and Hugging Fac
 python -m fnd.compare            # compares saved LLaMA predictions with the baselines
 ```
 
-`fnd.compare` needs the predictions of all four LLaMA runs in `outputs/`. Both training commands accept `--task six` (default) or `--task binary`.
+`python -m fnd.hybrid` trains the hybrid model from saved LLaMA predictions; `extension/03` runs all the steps it needs. `fnd.compare` needs the predictions of all four LLaMA runs in `outputs/`. Both training commands accept `--task six` (default) or `--task binary`.
 
 On Kaggle, run the notebooks in `notebooks/extension/` with Internet turned on. The LLaMA notebook also needs a GPU and a Hugging Face token stored in Kaggle Secrets.
 
@@ -79,7 +80,9 @@ The project uses the **LIAR** benchmark dataset by Wang, which contains 12.8K sh
 The dataset is split into:
 - Train: 10,269 samples (80.0%)  
 - Validation: 1,284 samples (10.0%)  
-- Test: 1,267 samples (9.8%)
+- Test: 1,283 samples (10.0%)
+
+The team worked with 1,267 test rows. In that file, stray quote marks had merged 16 records into the text of two other statements. The extension restored them.
 
 ## Methodology
 
@@ -200,7 +203,7 @@ What the differences support, using paired bootstrap 95% intervals (`python -m f
 - **From the statement alone, LLaMA is at least as good as the baselines.** On six classes it clearly beats Logistic Regression, and beats Random Forest on macro-F1 (+0.049, interval 0.015 to 0.082) but not clearly on accuracy. On the binary task it beats both on accuracy.
 - **Leak-free speaker history closes most of the gap.** LLaMA has no clear lead over Random Forest with history on either task, and is level with Logistic Regression with history on the binary task.
 
-Limits: the intervals cover the choice of test statements, not the randomness of training. They were computed with baselines retrained on another machine, where Random Forest accuracy differed by up to 1.4 points from the table. Two rows of `test.csv` also contain 16 further records merged into the statement text by stray quote marks, so the test set has 1,267 rows instead of 1,283.
+Limits: the intervals cover the choice of test statements, not the randomness of training. They were computed with baselines retrained on another machine, where Random Forest accuracy differed by up to 1.4 points from the table. All results in this README so far were measured on the 1,267-row test file, before 16 merged records were [restored](#dataset).
 
 ## Future Work
 
