@@ -83,6 +83,10 @@ def save_predictions(path, frame, y_true, probs, labels):
 
 
 def train(args):
+    if not torch.cuda.is_available() and not args.limit:
+        raise SystemExit("No GPU found. A full run would take many hours on a CPU. "
+                         "Turn on a GPU, or use --limit for a quick check.")
+    print("Device:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU")
     set_seed(SEED)
     labels = TASKS[args.task]
     out_dir = Path(args.out_dir or f"outputs/llama_{args.task}_{args.text}")

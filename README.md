@@ -9,9 +9,9 @@ This repository contains the code and experiments for the project **"Fake News D
 | | Team project (course) | Individual extension (from December 2026) |
 |---|---|---|
 | **By** | Team of four students, including Lynda Abbas | Lynda Abbas |
-| **Work** | Literature review, data analysis, preprocessing, Logistic Regression, Random Forest, DistilBERT and LLaMA experiments, final report | Reproducible Python package, tests, command-line scripts, Kaggle notebooks, label leakage analysis, LoRA training script for LLaMA |
+| **Work** | Literature review, data analysis, preprocessing, Logistic Regression, Random Forest, DistilBERT and LLaMA experiments, final report | Reproducible Python package, tests, command-line scripts, Kaggle notebooks, label leakage analysis, LoRA training of LLaMA on Kaggle, significance tests |
 | **Where** | `notebooks/01` to `04`, `notebooks/archive/` | `src/fnd/`, `tests/`, `notebooks/extension/`, `pyproject.toml` |
-| **Results** | [Team Results](#team-results) | [Extension: Reproduction and Label Leakage](#extension-reproduction-and-label-leakage) |
+| **Results** | [Team Results](#team-results) | [Extension: Reproduction and Label Leakage](#extension-reproduction-and-label-leakage), [Extension: LLaMA Against Fair Baselines](#extension-llama-against-fair-baselines) |
 
 The package in `src/fnd` reimplements the preprocessing and baseline models the team designed, and adds the leak-free features and shared metrics.
 
@@ -61,9 +61,10 @@ python -m fnd.train_baselines    # trains and evaluates the baselines
 
 pip install -e ".[llm]"
 python -m fnd.train_llama        # fine-tunes LLaMA; needs a GPU and Hugging Face access
+python -m fnd.compare            # compares saved LLaMA predictions with the baselines
 ```
 
-Both training commands accept `--task six` (default) or `--task binary`.
+`fnd.compare` needs the predictions of all four LLaMA runs in `outputs/`. Both training commands accept `--task six` (default) or `--task binary`.
 
 On Kaggle, run the notebooks in `notebooks/extension/` with Internet turned on. The LLaMA notebook also needs a GPU and a Hugging Face token stored in Kaggle Secrets.
 
@@ -142,7 +143,7 @@ Overall, conventional models (especially Random Forest) outperform the LLaMA-bas
 
 ### Key Findings
 
-As concluded in the team's report:
+As concluded in the team's report (the first point no longer holds once the leakage is removed, see [the extension](#extension-llama-against-fair-baselines)):
 
 - Conventional models remain competitive and can outperform lightweight LLM setups on structured, imbalanced datasets like LIAR.  
 - Class imbalance (e.g., underrepresented pants-fire class) strongly degrades performance, particularly recall for minority labels.  
@@ -178,6 +179,28 @@ The same baselines on the true/false version of the task (`pants-fire`, `false` 
 | Random Forest | `train_only` | 64.5% | 0.619 |
 
 The classes are not balanced, so the bar for the team's 60% LLaMA result is 56.4% rather than 50%. The team's notebook for that run is missing, so this assumes it grouped the labels the same way.
+
+## Extension: LLaMA Against Fair Baselines
+
+LLaMA 3.2 1B was fine-tuned with LoRA as a classifier, on the original statement text and on the cleaned text used in the course project. All models use the same splits and metrics. Test set results from one Kaggle run, one training run per model:
+
+| Model | Input | Six-class accuracy | Six-class macro-F1 | Binary accuracy | Binary macro-F1 |
+|---|---|---|---|---|---|
+| **LLaMA 3.2 1B** | original text | **28.2%** | **0.282** | 64.3% | 0.638 |
+| LLaMA 3.2 1B | cleaned text | 23.9% | 0.233 | 62.7% | 0.615 |
+| Random Forest | cleaned text, sentiment | 25.7% | 0.219 | 60.1% | 0.570 |
+| Logistic Regression | cleaned text, sentiment | 22.0% | 0.219 | 61.2% | 0.610 |
+| Random Forest | + leak-free speaker history | 26.5% | 0.247 | 64.4% | 0.615 |
+| Logistic Regression | + leak-free speaker history | 23.8% | 0.237 | **64.7%** | **0.641** |
+| Majority class | - | 20.9% | 0.058 | 56.4% | 0.360 |
+
+What the differences support, using paired bootstrap 95% intervals (`python -m fnd.compare`):
+
+- **Cleaning the text hurt LLaMA on six classes.** The original text gains 4.3 points of accuracy (interval 1.1 to 7.4). On the binary task the gain is not clear.
+- **From the statement alone, LLaMA is at least as good as the baselines.** On six classes it clearly beats Logistic Regression, and beats Random Forest on macro-F1 (+0.049, interval 0.015 to 0.082) but not clearly on accuracy. On the binary task it beats both on accuracy.
+- **Leak-free speaker history closes most of the gap.** LLaMA has no clear lead over Random Forest with history on either task, and is level with Logistic Regression with history on the binary task.
+
+Limits: the intervals cover the choice of test statements, not the randomness of training. They were computed with baselines retrained on another machine, where Random Forest accuracy differed by up to 1.4 points from the table. Two rows of `test.csv` also contain 16 further records merged into the statement text by stray quote marks, so the test set has 1,267 rows instead of 1,283.
 
 ## Future Work
 

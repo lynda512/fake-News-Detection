@@ -54,3 +54,13 @@ def test_only_lora_and_the_classifier_are_trained(tiny_model):
     assert all("lora_" in n or "score" in n for n in trainable)
     assert any("score" in n for n in trainable)
     assert all(p.dtype == torch.float32 for p in trainable.values())
+
+
+def test_full_run_without_a_gpu_stops_early(monkeypatch):
+    import torch
+
+    from fnd.train_llama import parse_args, train
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    with pytest.raises(SystemExit, match="No GPU"):
+        train(parse_args([]))
